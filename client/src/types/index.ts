@@ -114,6 +114,7 @@ export interface SmsConfigResponse {
   webhookUrl: string;
   lanWebhookUrl: string;
   lastSmsWebhook?: LastSmsWebhookInfo | null;
+  shortcutSigningSupported?: boolean;
 }
 
 export interface SmsIngestResponse {

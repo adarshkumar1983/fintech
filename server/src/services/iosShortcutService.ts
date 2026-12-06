@@ -286,6 +286,19 @@ export function buildShortcutPlistXml(params: {
 </plist>`;
 }
 
+export class ShortcutSigningUnavailableError extends Error {
+  constructor(
+    message = 'Apple Shortcut signing is only available when the server runs on macOS. On Linux cloud hosts, update your existing iPhone Shortcut Webhook URL or create it manually in the Shortcuts app using the URL and x-ingest-token above.'
+  ) {
+    super(message);
+    this.name = 'ShortcutSigningUnavailableError';
+  }
+}
+
+export function isShortcutSigningSupported(): boolean {
+  return process.platform === 'darwin';
+}
+
 /**
  * Builds and signs an Apple `.shortcut` file pre-configured with the user's ingest URL and token.
  */
@@ -293,6 +306,10 @@ export async function generateSignedShortcutBuffer(params: {
   webhookUrl: string;
   ingestToken: string;
 }): Promise<{ buffer: Buffer; signed: boolean }> {
+  if (!isShortcutSigningSupported()) {
+    throw new ShortcutSigningUnavailableError();
+  }
+
   const tempDir = await fs.mkdtemp(path.join(os.tmpdir(), 'debittrack-shortcut-'));
   const xmlPath = path.join(tempDir, 'shortcut.xml');
   const unsignedPath = path.join(tempDir, 'unsigned.shortcut');
@@ -315,6 +332,15 @@ export async function generateSignedShortcutBuffer(params: {
     ]);
     const signedBuffer = await fs.readFile(signedPath);
     return { buffer: signedBuffer, signed: true };
+  } catch (err) {
+    const code = (err as { code?: string | number })?.code;
+    const msg = err instanceof Error ? err.message : '';
+    if (code === 'ENOENT' || /NSURLErrorDomain/i.test(msg)) {
+      throw new ShortcutSigningUnavailableError(
+        'Apple Shortcut signing service is currently unavailable on this server. Update your existing iPhone Shortcut Webhook URL or add the shortcut manually in the iPhone Shortcuts app using the URL and token above.'
+      );
+    }
+    throw err;
   } finally {
     await fs.rm(tempDir, { recursive: true, force: true });
   }

@@ -7,6 +7,8 @@ import { RateLimitError, ReauthRequiredError, syncUserBankEmails } from '../serv
 import {
   generateSignedShortcutBuffer,
   getLanIpv4Address,
+  isShortcutSigningSupported,
+  ShortcutSigningUnavailableError,
 } from '../services/iosShortcutService';
 import { emitSmsWebhookEvent, smsEventBus, SmsWebhookEvent } from '../services/smsEventBus';
 import {
@@ -940,6 +942,7 @@ router.get('/sms-config', async (req: AuthenticatedRequest, res: Response) => {
       webhookUrl,
       lanWebhookUrl,
       lastSmsWebhook: userDoc?.lastSmsWebhook ?? null,
+      shortcutSigningSupported: isShortcutSigningSupported(),
     });
   } catch (err) {
     console.error('[Transactions] SMS config error:', err);
@@ -968,6 +971,7 @@ router.post('/sms-config/regenerate', async (req: AuthenticatedRequest, res: Res
       ingestToken,
       webhookUrl,
       lanWebhookUrl,
+      shortcutSigningSupported: isShortcutSigningSupported(),
     });
   } catch (err) {
     console.error('[Transactions] SMS token regenerate error:', err);
@@ -1020,6 +1024,14 @@ router.get('/ios-shortcut', async (req: AuthenticatedRequest, res: Response) => 
     );
     res.send(buffer);
   } catch (err) {
+    if (err instanceof ShortcutSigningUnavailableError) {
+      res.status(501).json({
+        error: 'SHORTCUT_SIGNING_UNAVAILABLE',
+        message: err.message,
+      });
+      return;
+    }
+
     console.error('[Transactions] iOS Shortcut generation error:', err);
     res.status(500).json({
       error: 'SHORTCUT_GENERATION_FAILED',
