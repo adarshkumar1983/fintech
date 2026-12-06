@@ -24,6 +24,7 @@ RUN npm ci --omit=dev && npm cache clean --force
 
 COPY --from=server-builder /app/server/dist ./dist
 COPY --from=client-builder /app/client/dist /app/client/dist
+COPY server/assets ./assets
 
 EXPOSE 5001
 CMD ["node", "dist/index.js"]

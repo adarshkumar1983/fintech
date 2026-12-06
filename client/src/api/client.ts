@@ -132,16 +132,20 @@ export async function pasteBankSms(payload: {
   return data;
 }
 
-export async function downloadIosShortcutBlob(webhookUrl?: string): Promise<Blob> {
+export async function downloadIosShortcutBlob(
+  webhookUrl?: string
+): Promise<{ blob: Blob; isTemplate: boolean }> {
   const params: Record<string, string> = {};
   if (webhookUrl?.trim()) {
     params.webhookUrl = webhookUrl.trim();
   }
-  const { data } = await apiClient.get<Blob>('/api/transactions/ios-shortcut', {
+  const res = await apiClient.get<Blob>('/api/transactions/ios-shortcut', {
     params,
     responseType: 'blob',
   });
-  return data;
+  const isTemplate =
+    String(res.headers['x-shortcut-template'] ?? '').toLowerCase() === 'true';
+  return { blob: res.data, isTemplate };
 }
 
 export async function fetchAiStatus(): Promise<AiStatusResponse> {

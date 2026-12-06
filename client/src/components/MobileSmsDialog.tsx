@@ -68,6 +68,7 @@ export const MobileSmsDialog: React.FC<MobileSmsDialogProps> = ({
   const [testingWebhook, setTestingWebhook] = useState(false);
   const [downloadingShortcut, setDownloadingShortcut] = useState(false);
   const [shortcutError, setShortcutError] = useState<string | null>(null);
+  const [downloadedTemplateNotice, setDownloadedTemplateNotice] = useState(false);
   const [automationError, setAutomationError] = useState<string | null>(null);
   const [customBaseUrl, setCustomBaseUrl] = useState(() => {
     try {
@@ -94,6 +95,7 @@ export const MobileSmsDialog: React.FC<MobileSmsDialogProps> = ({
     if (open) {
       setPasteError(null);
       setShortcutError(null);
+      setDownloadedTemplateNotice(false);
       setAutomationError(null);
     }
   }, [open]);
@@ -187,8 +189,9 @@ export const MobileSmsDialog: React.FC<MobileSmsDialogProps> = ({
 
     setDownloadingShortcut(true);
     setShortcutError(null);
+    setDownloadedTemplateNotice(false);
     try {
-      const blob = await downloadIosShortcutBlob(resolvedWebhookUrl);
+      const { blob, isTemplate } = await downloadIosShortcutBlob(resolvedWebhookUrl);
       const url = URL.createObjectURL(blob);
       const link = document.createElement('a');
       link.href = url;
@@ -197,6 +200,9 @@ export const MobileSmsDialog: React.FC<MobileSmsDialogProps> = ({
       link.click();
       link.remove();
       window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+      if (isTemplate) {
+        setDownloadedTemplateNotice(true);
+      }
     } catch (err) {
       if (axios.isAxiosError(err)) {
         if (err.response?.status === 401) {
@@ -499,42 +505,47 @@ export const MobileSmsDialog: React.FC<MobileSmsDialogProps> = ({
                   </Stack>
 
                   {shortcutError && <Alert severity="error">{shortcutError}</Alert>}
-                  {automationError && <Alert severity="error">{automationError}</Alert>}
-
-                  {smsConfig?.shortcutSigningSupported === false && (
-                    <Alert severity="info" variant="outlined">
-                      <strong>Cloud Server Notice (Linux):</strong> Generating signed{' '}
-                      <code>.shortcut</code> files requires macOS tools unavailable on cloud Linux
-                      hosts. If you already imported <strong>DebitTrack-SMS-Ingest</strong> on your
-                      iPhone, just edit its first <strong>Text</strong> box (Webhook URL) to the
-                      URL above—or build it in 30 seconds in iPhone Shortcuts using{' '}
-                      <code>Get Contents of URL</code> (POST JSON, header{' '}
-                      <code>x-ingest-token</code>, body <code>{"{\"body\": Shortcut Input}"}</code>
-                      ).
+                  {downloadedTemplateNotice && (
+                    <Alert
+                      severity="success"
+                      action={
+                        <Button
+                          size="small"
+                          color="inherit"
+                          onClick={() =>
+                            void handleCopy('token', smsConfig?.ingestToken ?? '')
+                          }
+                        >
+                          {copiedField === 'token' ? 'Copied!' : 'Copy Token'}
+                        </Button>
+                      }
+                    >
+                      Shortcut downloaded! When your iPhone opens it and asks for{' '}
+                      <strong>Ingest Token</strong>, paste your token from above before tapping{' '}
+                      <strong>Add Shortcut</strong>.
                     </Alert>
                   )}
+                  {automationError && <Alert severity="error">{automationError}</Alert>}
 
                   <Stack direction="row" spacing={1.5} flexWrap="wrap" useFlexGap>
-                    {smsConfig?.shortcutSigningSupported !== false && (
-                      <Button
-                        variant="contained"
-                        startIcon={
-                          downloadingShortcut ? (
-                            <CircularProgress size={16} color="inherit" />
-                          ) : (
-                            <DownloadOutlined />
-                          )
-                        }
-                        disabled={downloadingShortcut}
-                        onClick={() => void handleDownloadShortcut()}
-                      >
-                        {downloadingShortcut
-                          ? 'Signing Shortcut...'
-                          : 'Download Signed Apple Shortcut'}
-                      </Button>
-                    )}
                     <Button
-                      variant={smsConfig?.shortcutSigningSupported === false ? 'contained' : 'outlined'}
+                      variant="contained"
+                      startIcon={
+                        downloadingShortcut ? (
+                          <CircularProgress size={16} color="inherit" />
+                        ) : (
+                          <DownloadOutlined />
+                        )
+                      }
+                      disabled={downloadingShortcut}
+                      onClick={() => void handleDownloadShortcut()}
+                    >
+                      {downloadingShortcut
+                        ? 'Preparing Shortcut...'
+                        : 'Download Signed Apple Shortcut'}
+                    </Button>
+                    <Button
+                      variant="outlined"
                       disabled={testingWebhook || !smsConfig?.ingestToken}
                       onClick={() => void handleTestWebhook()}
                     >
@@ -543,36 +554,18 @@ export const MobileSmsDialog: React.FC<MobileSmsDialogProps> = ({
                   </Stack>
 
                   <Typography variant="body2" color="text.secondary">
-                    {smsConfig?.shortcutSigningSupported === false ? (
-                      <>
-                        1. On iPhone Shortcuts, either edit your existing{' '}
-                        <strong>DebitTrack-SMS-Ingest</strong> shortcut&apos;s{' '}
-                        <strong>Webhook URL</strong> box to the URL above, or create a new
-                        shortcut with <strong>Get Contents of URL</strong> (Method: POST, Header:{' '}
-                        <code>x-ingest-token</code>, JSON field <code>body</code> ={' '}
-                        <code>Shortcut Input</code>).
-                        <br />
-                        2. Open <strong>Shortcuts → Automation → + → Message</strong>, set{' '}
-                        <em>Message Contains</em> <code>debited</code> / <code>Sent Rs</code> /{' '}
-                        <code>spent</code> / <code>HSBC</code>, select <strong>Run Immediately</strong>
-                        , and choose your shortcut with <strong>Input = Shortcut Input</strong>.
-                      </>
-                    ) : (
-                      <>
-                        1. Click <strong>Download Signed Apple Shortcut</strong> above and
-                        double-click (or AirDrop to iPhone) → tap <strong>Add Shortcut</strong>. It
-                        includes labeled <strong>Webhook URL</strong> and{' '}
-                        <strong>Ingest Token</strong> boxes at the top so you can edit them anytime
-                        in one tap.
-                        <br />
-                        2. On iPhone, open <strong>Shortcuts → Automation → + → Message</strong>,
-                        set <em>Message Contains</em> <code>HSBC</code> (and separate automations
-                        for <code>debited</code>, <code>Sent Rs</code>, and <code>spent</code>),
-                        select <strong>Run Immediately</strong>, and choose{' '}
-                        <strong>Run Shortcut → DebitTrack-SMS-Ingest</strong> with{' '}
-                        <strong>Input = Shortcut Input</strong>.
-                      </>
-                    )}
+                    1. Tap <strong>Download Signed Apple Shortcut</strong> above and open it on
+                    iPhone → tap <strong>Add Shortcut</strong>
+                    {smsConfig?.shortcutSigningSupported === false
+                      ? ' (when prompted during setup, paste your Webhook URL and Ingest Token from above).'
+                      : '. It includes labeled Webhook URL and Ingest Token boxes at the top so you can edit them anytime in one tap.'}
+                    <br />
+                    2. On iPhone, open <strong>Shortcuts → Automation → + → Message</strong>, set{' '}
+                    <em>Message Contains</em> <code>HSBC</code> (and separate automations for{' '}
+                    <code>debited</code>, <code>Sent Rs</code>, and <code>spent</code>), select{' '}
+                    <strong>Run Immediately</strong>, and choose{' '}
+                    <strong>Run Shortcut → DebitTrack-SMS-Ingest</strong> with{' '}
+                    <strong>Input = Shortcut Input</strong>.
                   </Typography>
                 </Stack>
 

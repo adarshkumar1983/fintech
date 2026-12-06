@@ -299,14 +299,32 @@ export function isShortcutSigningSupported(): boolean {
   return process.platform === 'darwin';
 }
 
+const SIGNED_TEMPLATE_PATH = path.resolve(
+  __dirname,
+  '../../assets/DebitTrack-SMS-Ingest.shortcut'
+);
+
+async function readSignedTemplateBuffer(): Promise<Buffer | null> {
+  try {
+    return await fs.readFile(SIGNED_TEMPLATE_PATH);
+  } catch {
+    return null;
+  }
+}
+
 /**
  * Builds and signs an Apple `.shortcut` file pre-configured with the user's ingest URL and token.
+ * Falls back to the bundled Apple-signed template on Linux/cloud hosts so iOS still imports cleanly.
  */
 export async function generateSignedShortcutBuffer(params: {
   webhookUrl: string;
   ingestToken: string;
-}): Promise<{ buffer: Buffer; signed: boolean }> {
+}): Promise<{ buffer: Buffer; signed: boolean; isTemplate: boolean }> {
   if (!isShortcutSigningSupported()) {
+    const template = await readSignedTemplateBuffer();
+    if (template) {
+      return { buffer: template, signed: true, isTemplate: true };
+    }
     throw new ShortcutSigningUnavailableError();
   }
 
@@ -331,11 +349,15 @@ export async function generateSignedShortcutBuffer(params: {
       signedPath,
     ]);
     const signedBuffer = await fs.readFile(signedPath);
-    return { buffer: signedBuffer, signed: true };
+    return { buffer: signedBuffer, signed: true, isTemplate: false };
   } catch (err) {
     const code = (err as { code?: string | number })?.code;
     const msg = err instanceof Error ? err.message : '';
     if (code === 'ENOENT' || /NSURLErrorDomain/i.test(msg)) {
+      const template = await readSignedTemplateBuffer();
+      if (template) {
+        return { buffer: template, signed: true, isTemplate: true };
+      }
       throw new ShortcutSigningUnavailableError(
         'Apple Shortcut signing service is currently unavailable on this server. Update your existing iPhone Shortcut Webhook URL or add the shortcut manually in the iPhone Shortcuts app using the URL and token above.'
       );

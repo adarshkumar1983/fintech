@@ -1005,7 +1005,7 @@ router.get('/ios-shortcut', async (req: AuthenticatedRequest, res: Response) => 
     }
     const targetUrl = customUrl || lanWebhookUrl;
 
-    const { buffer } = await generateSignedShortcutBuffer({
+    const { buffer, isTemplate } = await generateSignedShortcutBuffer({
       webhookUrl: targetUrl,
       ingestToken,
     });
@@ -1013,11 +1013,13 @@ router.get('/ios-shortcut', async (req: AuthenticatedRequest, res: Response) => 
     console.log('[iOS Shortcut] Served signed shortcut:', {
       userId: req.userId,
       targetUrl,
+      isTemplate,
       bytes: buffer.length,
       magic: buffer.subarray(0, 4).toString('utf8'),
     });
 
     res.setHeader('Content-Type', 'application/octet-stream');
+    res.setHeader('X-Shortcut-Template', isTemplate ? 'true' : 'false');
     res.setHeader(
       'Content-Disposition',
       'attachment; filename="DebitTrack-SMS-Ingest.shortcut"'
