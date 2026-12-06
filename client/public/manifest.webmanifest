@@ -1,0 +1,9 @@
+{
+  "name": "DebitTrack — UPI & Bank Deduction Tracker",
+  "short_name": "DebitTrack",
+  "start_url": "/dashboard",
+  "display": "standalone",
+  "background_color": "#F4F7FA",
+  "theme_color": "#0F4C81",
+  "description": "Automated UPI and Indian bank account debit tracker via Gmail API and Mobile SMS."
+}
