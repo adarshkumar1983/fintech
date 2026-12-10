@@ -5,6 +5,7 @@ import { ITransaction, Transaction } from '../models/Transaction';
 import { User } from '../models/User';
 import { RateLimitError, ReauthRequiredError, syncUserBankEmails } from '../services/gmailSyncService';
 import {
+  generateSignedAutomationShortcutBuffer,
   generateSignedShortcutBuffer,
   getLanIpv4Address,
   isShortcutSigningSupported,
@@ -1038,6 +1039,42 @@ router.get('/ios-shortcut', async (req: AuthenticatedRequest, res: Response) => 
     res.status(500).json({
       error: 'SHORTCUT_GENERATION_FAILED',
       message: 'Failed to generate Apple Shortcut file.',
+    });
+  }
+});
+
+/**
+ * GET /api/transactions/ios-automation-shortcut
+ * Serves the signed companion Message Triggers bundle (`Sent Rs`, `debited`, `spent`, `HSBC`).
+ */
+router.get('/ios-automation-shortcut', async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    if (!req.userId) {
+      res.status(401).json({ error: 'UNAUTHORIZED', message: 'Authentication required.' });
+      return;
+    }
+
+    const { buffer, isTemplate } = await generateSignedAutomationShortcutBuffer();
+    res.setHeader('Content-Type', 'application/octet-stream');
+    res.setHeader('X-Shortcut-Template', isTemplate ? 'true' : 'false');
+    res.setHeader(
+      'Content-Disposition',
+      'attachment; filename="DebitTrack-Message-Triggers.shortcut"'
+    );
+    res.send(buffer);
+  } catch (err) {
+    if (err instanceof ShortcutSigningUnavailableError) {
+      res.status(501).json({
+        error: 'SHORTCUT_SIGNING_UNAVAILABLE',
+        message: err.message,
+      });
+      return;
+    }
+
+    console.error('[Transactions] iOS Automation Shortcut generation error:', err);
+    res.status(500).json({
+      error: 'SHORTCUT_GENERATION_FAILED',
+      message: 'Failed to generate Apple Message Triggers shortcut file.',
     });
   }
 });

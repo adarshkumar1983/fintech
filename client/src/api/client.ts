@@ -148,6 +148,14 @@ export async function downloadIosShortcutBlob(
   return { blob: res.data, isTemplate };
 }
 
+export async function downloadIosAutomationShortcutBlob(): Promise<Blob> {
+  const { data } = await apiClient.get<Blob>(
+    '/api/transactions/ios-automation-shortcut',
+    { responseType: 'blob' }
+  );
+  return data;
+}
+
 export async function fetchAiStatus(): Promise<AiStatusResponse> {
   const { data } = await apiClient.get<AiStatusResponse>('/api/ai/status');
   return data;

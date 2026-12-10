@@ -30,6 +30,7 @@ import {
 } from '@mui/material';
 import axios from 'axios';
 import {
+  downloadIosAutomationShortcutBlob,
   downloadIosShortcutBlob,
   fetchSmsConfig,
   pasteBankSms,
@@ -67,6 +68,7 @@ export const MobileSmsDialog: React.FC<MobileSmsDialogProps> = ({
   const [regenerating, setRegenerating] = useState(false);
   const [testingWebhook, setTestingWebhook] = useState(false);
   const [downloadingShortcut, setDownloadingShortcut] = useState(false);
+  const [downloadingTriggers, setDownloadingTriggers] = useState(false);
   const [shortcutError, setShortcutError] = useState<string | null>(null);
   const [downloadedTemplateNotice, setDownloadedTemplateNotice] = useState(false);
   const [automationError, setAutomationError] = useState<string | null>(null);
@@ -180,6 +182,35 @@ export const MobileSmsDialog: React.FC<MobileSmsDialogProps> = ({
     }
   };
 
+  const triggerBlobDownload = (blob: Blob, filename: string) => {
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = filename;
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+  };
+
+  const extractDownloadErrorMessage = async (err: unknown): Promise<string> => {
+    if (!axios.isAxiosError(err)) {
+      return 'Failed to download Apple Shortcut.';
+    }
+    if (err.response?.status === 401) {
+      return 'Please sign in first before downloading the Apple Shortcut.';
+    }
+    if (err.response?.data instanceof Blob) {
+      try {
+        const parsed = JSON.parse(await err.response.data.text()) as { message?: string };
+        if (parsed.message) return parsed.message;
+      } catch {
+        // ignore non-JSON blob error
+      }
+    }
+    return 'Failed to generate a signed Apple Shortcut on the server.';
+  };
+
   const handleDownloadShortcut = async () => {
     const trimmedCustom = customBaseUrl.trim();
     if (trimmedCustom && !/^https?:\/\//i.test(trimmedCustom)) {
@@ -192,42 +223,27 @@ export const MobileSmsDialog: React.FC<MobileSmsDialogProps> = ({
     setDownloadedTemplateNotice(false);
     try {
       const { blob, isTemplate } = await downloadIosShortcutBlob(resolvedWebhookUrl);
-      const url = URL.createObjectURL(blob);
-      const link = document.createElement('a');
-      link.href = url;
-      link.download = 'DebitTrack-SMS-Ingest.shortcut';
-      document.body.appendChild(link);
-      link.click();
-      link.remove();
-      window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+      triggerBlobDownload(blob, 'DebitTrack-SMS-Ingest.shortcut');
       if (isTemplate) {
         setDownloadedTemplateNotice(true);
       }
     } catch (err) {
-      if (axios.isAxiosError(err)) {
-        if (err.response?.status === 401) {
-          setShortcutError(
-            'Please sign in first before downloading the personalized Apple Shortcut.'
-          );
-        } else {
-          let serverMsg: string | undefined;
-          if (err.response?.data instanceof Blob) {
-            try {
-              const parsed = JSON.parse(await err.response.data.text()) as { message?: string };
-              serverMsg = parsed.message;
-            } catch {
-              // ignore non-JSON blob error
-            }
-          }
-          setShortcutError(
-            serverMsg || 'Failed to generate a signed Apple Shortcut on the server.'
-          );
-        }
-      } else {
-        setShortcutError('Failed to download Apple Shortcut.');
-      }
+      setShortcutError(await extractDownloadErrorMessage(err));
     } finally {
       setDownloadingShortcut(false);
+    }
+  };
+
+  const handleDownloadTriggers = async () => {
+    setDownloadingTriggers(true);
+    setShortcutError(null);
+    try {
+      const blob = await downloadIosAutomationShortcutBlob();
+      triggerBlobDownload(blob, 'DebitTrack-Message-Triggers.shortcut');
+    } catch (err) {
+      setShortcutError(await extractDownloadErrorMessage(err));
+    } finally {
+      setDownloadingTriggers(false);
     }
   };
 
@@ -527,7 +543,7 @@ export const MobileSmsDialog: React.FC<MobileSmsDialogProps> = ({
                   )}
                   {automationError && <Alert severity="error">{automationError}</Alert>}
 
-                  <Stack direction="row" spacing={1.5} flexWrap="wrap" useFlexGap>
+                  <Stack direction="row" spacing={1.25} flexWrap="wrap" useFlexGap>
                     <Button
                       variant="contained"
                       startIcon={
@@ -542,7 +558,23 @@ export const MobileSmsDialog: React.FC<MobileSmsDialogProps> = ({
                     >
                       {downloadingShortcut
                         ? 'Preparing Shortcut...'
-                        : 'Download Signed Apple Shortcut'}
+                        : '1. Download Shortcut'}
+                    </Button>
+                    <Button
+                      variant="outlined"
+                      startIcon={
+                        downloadingTriggers ? (
+                          <CircularProgress size={16} color="inherit" />
+                        ) : (
+                          <DownloadOutlined />
+                        )
+                      }
+                      disabled={downloadingTriggers}
+                      onClick={() => void handleDownloadTriggers()}
+                    >
+                      {downloadingTriggers
+                        ? 'Preparing Triggers...'
+                        : '2. Download Message Triggers'}
                     </Button>
                     <Button
                       variant="outlined"
@@ -554,18 +586,18 @@ export const MobileSmsDialog: React.FC<MobileSmsDialogProps> = ({
                   </Stack>
 
                   <Typography variant="body2" color="text.secondary">
-                    1. Tap <strong>Download Signed Apple Shortcut</strong> above and open it on
-                    iPhone → tap <strong>Add Shortcut</strong>
+                    1. Tap <strong>1. Download Shortcut</strong> and add{' '}
+                    <strong>DebitTrack-SMS-Ingest</strong> on iPhone
                     {smsConfig?.shortcutSigningSupported === false
-                      ? ' (when prompted during setup, paste your Webhook URL and Ingest Token from above).'
-                      : '. It includes labeled Webhook URL and Ingest Token boxes at the top so you can edit them anytime in one tap.'}
+                      ? ' (paste your Webhook URL and Ingest Token from above when prompted during setup).'
+                      : '.'}
                     <br />
-                    2. On iPhone, open <strong>Shortcuts → Automation → + → Message</strong>, set{' '}
-                    <em>Message Contains</em> <code>HSBC</code> (and separate automations for{' '}
-                    <code>debited</code>, <code>Sent Rs</code>, and <code>spent</code>), select{' '}
-                    <strong>Run Immediately</strong>, and choose{' '}
-                    <strong>Run Shortcut → DebitTrack-SMS-Ingest</strong> with{' '}
-                    <strong>Input = Shortcut Input</strong>.
+                    2. Tap <strong>2. Download Message Triggers</strong> to get the pre-built{' '}
+                    <code>Sent Rs</code> / <code>debited</code> / <code>spent</code> /{' '}
+                    <code>HSBC</code> rules (or set them in{' '}
+                    <strong>Shortcuts → Automation → + → Message</strong>). Apple turns imported
+                    triggers off by default—toggle them <strong>ON</strong> and set{' '}
+                    <strong>Run Immediately</strong>.
                   </Typography>
                 </Stack>
 

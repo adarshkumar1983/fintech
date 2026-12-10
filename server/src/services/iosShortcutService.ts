@@ -286,6 +286,137 @@ export function buildShortcutPlistXml(params: {
 </plist>`;
 }
 
+const DEFAULT_MESSAGE_KEYWORDS = ['Sent Rs', 'debited', 'spent', 'HSBC'];
+
+function buildMessageTriggerXml(keyword: string): string {
+  const safeKeyword = escapeXml(keyword);
+  const triggerUuid = crypto.randomUUID().toUpperCase();
+  return `		<dict>
+			<key>WFTriggerIdentifier</key>
+			<string>WFMessageTrigger</string>
+			<key>WFTriggerSerializedParameters</key>
+			<dict>
+				<key>WFMessageConditions</key>
+				<dict>
+					<key>Value</key>
+					<dict>
+						<key>WFActionParameterFilterPrefix</key>
+						<integer>1</integer>
+						<key>WFActionParameterFilterTemplates</key>
+						<array>
+							<dict>
+								<key>Operator</key>
+								<integer>1</integer>
+								<key>Property</key>
+								<string>Message</string>
+								<key>Removable</key>
+								<false/>
+								<key>Values</key>
+								<dict>
+									<key>Text</key>
+									<string>${safeKeyword}</string>
+								</dict>
+							</dict>
+						</array>
+						<key>WFContentPredicateBoundedDate</key>
+						<false/>
+					</dict>
+					<key>WFSerializationType</key>
+					<string>WFContentPredicateTableTemplate</string>
+				</dict>
+				<key>WFMessageContains</key>
+				<string>${safeKeyword}</string>
+			</dict>
+			<key>WFTriggerUUID</key>
+			<string>${triggerUuid}</string>
+		</dict>`;
+}
+
+/**
+ * Builds an Apple Shortcut automation bundle with bank SMS keyword triggers
+ * (`Sent Rs`, `debited`, `spent`, `HSBC`) forwarding Shortcut Input to `DebitTrack-SMS-Ingest`.
+ */
+export function buildMessageTriggersShortcutPlistXml(
+  keywords: string[] = DEFAULT_MESSAGE_KEYWORDS
+): string {
+  const actionUuid = crypto.randomUUID().toUpperCase();
+  const triggersXml = keywords.map(buildMessageTriggerXml).join('\n');
+
+  return `<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>WFQuickActionSurfaces</key>
+	<array/>
+	<key>WFWorkflowActions</key>
+	<array>
+		<dict>
+			<key>WFWorkflowActionIdentifier</key>
+			<string>is.workflow.actions.runworkflow</string>
+			<key>WFWorkflowActionParameters</key>
+			<dict>
+				<key>UUID</key>
+				<string>${actionUuid}</string>
+				<key>WFInput</key>
+				<dict>
+					<key>Value</key>
+					<dict>
+						<key>Type</key>
+						<string>ExtensionInput</string>
+					</dict>
+					<key>WFSerializationType</key>
+					<string>WFTextTokenAttachment</string>
+				</dict>
+				<key>WFWorkflow</key>
+				<dict>
+					<key>isSelf</key>
+					<false/>
+					<key>workflowName</key>
+					<string>DebitTrack-SMS-Ingest</string>
+				</dict>
+				<key>WFWorkflowName</key>
+				<string>DebitTrack-SMS-Ingest</string>
+			</dict>
+		</dict>
+	</array>
+	<key>WFWorkflowClientVersion</key>
+	<string>2605.0.5</string>
+	<key>WFWorkflowHasOutputFallback</key>
+	<false/>
+	<key>WFWorkflowHasShortcutInputVariables</key>
+	<true/>
+	<key>WFWorkflowIcon</key>
+	<dict>
+		<key>WFWorkflowIconGlyphNumber</key>
+		<integer>59414</integer>
+		<key>WFWorkflowIconStartColor</key>
+		<integer>1440408063</integer>
+	</dict>
+	<key>WFWorkflowImportQuestions</key>
+	<array/>
+	<key>WFWorkflowInputContentItemClasses</key>
+	<array>
+		<string>WFStringContentItem</string>
+		<string>WFMessageContentItem</string>
+	</array>
+	<key>WFWorkflowMinimumClientVersion</key>
+	<integer>900</integer>
+	<key>WFWorkflowMinimumClientVersionString</key>
+	<string>900</string>
+	<key>WFWorkflowOutputContentItemClasses</key>
+	<array/>
+	<key>WFWorkflowTriggers</key>
+	<array>
+${triggersXml}
+	</array>
+	<key>WFWorkflowTypes</key>
+	<array>
+		<string>WFWorkflowTypeShowInSearch</string>
+	</array>
+</dict>
+</plist>`;
+}
+
 export class ShortcutSigningUnavailableError extends Error {
   constructor(
     message = 'Apple Shortcut signing is only available when the server runs on macOS. On Linux cloud hosts, update your existing iPhone Shortcut Webhook URL or create it manually in the Shortcuts app using the URL and x-ingest-token above.'
@@ -303,25 +434,25 @@ const SIGNED_TEMPLATE_PATH = path.resolve(
   __dirname,
   '../../assets/DebitTrack-SMS-Ingest.shortcut'
 );
+const SIGNED_TRIGGERS_TEMPLATE_PATH = path.resolve(
+  __dirname,
+  '../../assets/DebitTrack-Message-Triggers.shortcut'
+);
 
-async function readSignedTemplateBuffer(): Promise<Buffer | null> {
+async function readAssetFile(assetPath: string): Promise<Buffer | null> {
   try {
-    return await fs.readFile(SIGNED_TEMPLATE_PATH);
+    return await fs.readFile(assetPath);
   } catch {
     return null;
   }
 }
 
-/**
- * Builds and signs an Apple `.shortcut` file pre-configured with the user's ingest URL and token.
- * Falls back to the bundled Apple-signed template on Linux/cloud hosts so iOS still imports cleanly.
- */
-export async function generateSignedShortcutBuffer(params: {
-  webhookUrl: string;
-  ingestToken: string;
-}): Promise<{ buffer: Buffer; signed: boolean; isTemplate: boolean }> {
+async function signPlistWithFallback(
+  xml: string,
+  fallbackAssetPath: string
+): Promise<{ buffer: Buffer; signed: boolean; isTemplate: boolean }> {
   if (!isShortcutSigningSupported()) {
-    const template = await readSignedTemplateBuffer();
+    const template = await readAssetFile(fallbackAssetPath);
     if (template) {
       return { buffer: template, signed: true, isTemplate: true };
     }
@@ -334,7 +465,6 @@ export async function generateSignedShortcutBuffer(params: {
   const signedPath = path.join(tempDir, 'signed.shortcut');
 
   try {
-    const xml = buildShortcutPlistXml(params);
     await fs.writeFile(xmlPath, xml, 'utf8');
 
     await execFileAsync('plutil', ['-convert', 'binary1', xmlPath, '-o', unsignedPath]);
@@ -354,7 +484,7 @@ export async function generateSignedShortcutBuffer(params: {
     const code = (err as { code?: string | number })?.code;
     const msg = err instanceof Error ? err.message : '';
     if (code === 'ENOENT' || /NSURLErrorDomain/i.test(msg)) {
-      const template = await readSignedTemplateBuffer();
+      const template = await readAssetFile(fallbackAssetPath);
       if (template) {
         return { buffer: template, signed: true, isTemplate: true };
       }
@@ -366,4 +496,29 @@ export async function generateSignedShortcutBuffer(params: {
   } finally {
     await fs.rm(tempDir, { recursive: true, force: true });
   }
+}
+
+/**
+ * Builds and signs an Apple `.shortcut` file pre-configured with the user's ingest URL and token.
+ * Falls back to the bundled Apple-signed template on Linux/cloud hosts so iOS still imports cleanly.
+ */
+export async function generateSignedShortcutBuffer(params: {
+  webhookUrl: string;
+  ingestToken: string;
+}): Promise<{ buffer: Buffer; signed: boolean; isTemplate: boolean }> {
+  return signPlistWithFallback(buildShortcutPlistXml(params), SIGNED_TEMPLATE_PATH);
+}
+
+/**
+ * Builds and signs the companion Message Triggers `.shortcut` bundle (`Sent Rs`, `debited`, `spent`, `HSBC`).
+ */
+export async function generateSignedAutomationShortcutBuffer(): Promise<{
+  buffer: Buffer;
+  signed: boolean;
+  isTemplate: boolean;
+}> {
+  return signPlistWithFallback(
+    buildMessageTriggersShortcutPlistXml(),
+    SIGNED_TRIGGERS_TEMPLATE_PATH
+  );
 }
