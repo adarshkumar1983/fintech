@@ -472,5 +472,34 @@ describe('emailParser', () => {
       expect(result.transaction.vpa).toBeUndefined();
       expect(result.transaction.merchant).toBe('Unknown Merchant');
     });
+
+    it('ignores scheduled UPI AutoPay reminders and mandate revocations', () => {
+      const scheduledSms = parseBankEmail({
+        gmailMessageId: 'msg-hsbc-autopay-sched',
+        from: 'HSBC',
+        subject: 'Bank SMS Alert',
+        body: 'Dear Customer, Your HSBC UPI AutoPay for 199.00 towards APPLE MEDIA SERVICES is scheduled on 12/12/2026. Please ensure sufficient balance in your account. Ref no 01a247b4aefd73d1ae86961420f03986@superyes.',
+      });
+      expect(scheduledSms).toEqual({ status: 'IGNORED', reason: 'NON_TRANSACTION' });
+
+      const scheduledWithPaymentWord = parseBankEmail({
+        gmailMessageId: 'msg-hsbc-autopay-sched-2',
+        from: 'alerts@hsbc.co.in',
+        subject: 'UPI AutoPay Reminder',
+        body: 'Dear Customer, Your HSBC UPI AutoPay payment of Rs. 199.00 towards APPLE MEDIA SERVICES is scheduled on 12/12/2026. Please ensure sufficient balance in your account.',
+      });
+      expect(scheduledWithPaymentWord).toEqual({
+        status: 'IGNORED',
+        reason: 'NON_TRANSACTION',
+      });
+
+      const revocationSms = parseBankEmail({
+        gmailMessageId: 'msg-hsbc-autopay-revoke',
+        from: 'HSBC',
+        subject: 'Bank SMS Alert',
+        body: 'Dear Customer, Your HSBC UPI AutoPay Mandate revokation is successfully processed towards APPLE MEDIA SERVICES. Ref no 01a247b4aefd73d1ae86961420f03986@superyes.',
+      });
+      expect(revocationSms).toEqual({ status: 'IGNORED', reason: 'NON_TRANSACTION' });
+    });
   });
 });

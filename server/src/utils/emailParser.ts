@@ -123,7 +123,7 @@ const DEBIT_INDICATOR_PATTERN =
   /(?:\b(?:has\s+been\s+|is\s+)?debited\b|\bdebit\s+of\s+(?:rs\.?|inr|₹)|\bdeducted\s+(?:from|by|for)\b|\bwithdrawn\b|\bsent\s+(?:rs\.?|inr|₹)|\b(?:is|was|has\s+been)\s+paid\b|\bpaid\s+(?:via|to|at|from|for|rs\.?|inr|₹)|\b(?:upi\s+)?payment\s+of\s+(?:rs\.?|inr|₹)|\btransferred\s+(?:rs\.?|inr|₹)|\bpurchase\s+of\b|\b(?:is|was|has\s+been)\s+used\s+(?:for|at)\b|\b(?:has\s+been\s+|was\s+)?charged\s+(?:to|on|at)\s+(?:your\s+)?(?:card|a\/c|account)\b|\bspent\s+(?:at|using\s+(?:your\s+)?[\w\s]*card|on\s+(?:your\s+)?[\w\s]*card)\b|(?:rs\.?|inr|₹)\s*[0-9,]+(?:\.\d{1,2})?\s+spent\s+(?:using|on|at)\b|\bthank\s+you\s+for\s+using\s+your\s+[\w\s]*card\b|a\/c\s*[x*\d]+[\s-]*debited|debited\s+(?:by|for|with|from))/i;
 
 const PENDING_REQUEST_PATTERN =
-  /\b(?:has\s+requested\s+money|collect\s+request|payment\s+request|on\s+approving\s+(?:the\s+)?request|will\s+be\s+debited|auto-?debit\s+scheduled|mandate\s+(?:created|registered|approved|modified)|upcoming\s+(?:auto-?pay|debit)|due\s+on)\b/i;
+  /\b(?:has\s+requested\s+money|collect\s+request|payment\s+request|on\s+approving\s+(?:the\s+)?request|will\s+be\s+debited|auto-?debit\s+scheduled|is\s+scheduled\s+(?:on|for)|ensure\s+sufficient\s+balance|mandate\s+(?:created|registered|approved|modified|revok(?:ed|ation)|revocat(?:ed|ion)|cancel(?:led|ed|lation)?|paus(?:ed|e)|suspend(?:ed)?)|upcoming\s+(?:auto-?pay|debit)|due\s+on)\b/i;
 
 const STRICT_TXN_PROOF_PATTERN =
   /(?:\b(?:has\s+been\s+|is\s+)?debited\s+(?:from|with|by|for)\b|\bsent\s+(?:rs\.?|inr|₹)\s*[0-9,]+|\bupi\s*(?:transaction\s*)?ref|\butr\b|\bavl\s*bal\b|\bavailable\s+balance\b|(?:thank\s+you\s+for\s+using\s+your\s+[\w\s]*card|card\s*(?:ending|xx+|no\.?)\s*\d{4}.*?(?:rs\.?|inr|₹)\s*[0-9,]+))/i;
